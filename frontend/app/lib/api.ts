@@ -94,10 +94,21 @@ export type PaymentTimeline = {
     provider_name: string;
     provider_event_id: string;
     event_type: string;
+    provider_reference: string | null;
     signature_valid: boolean;
     received_at: string;
     processed_at: string | null;
     processing_result: string | null;
+  }[];
+  provider_simulation_evidence: {
+    provider_name: string;
+    provider_reference: string;
+    scenario: string;
+    outcome: string;
+    accepted: boolean | null;
+    status_query_count: number;
+    created_at: string;
+    updated_at: string;
   }[];
   reconciliation_jobs: {
     id: string;

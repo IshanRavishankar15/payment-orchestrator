@@ -191,3 +191,47 @@ def test_create_payment_validates_request_fields() -> None:
 
     assert status_code == 422
     assert body["detail"][0]["loc"][-1] == "amount_minor"
+
+
+def test_major_unit_payment_converts_exactly_and_preserves_replay() -> None:
+    merchant_id = f"major-unit-{uuid.uuid4()}"
+    idempotency_key = f"major-key-{uuid.uuid4()}"
+    payload = {
+        "merchant_id": merchant_id,
+        "amount": "12.34",
+        "currency": "USD",
+        "idempotency_key": idempotency_key,
+    }
+
+    with TestClient(app) as client:
+        created = client.post("/payments/major-unit", json=payload)
+        replayed = client.post("/payments/major-unit", json=payload)
+        conflict = client.post(
+            "/payments/major-unit",
+            json={**payload, "amount": "12.35"},
+        )
+        unsupported = client.post(
+            "/payments/major-unit",
+            json={**payload, "currency": "XYZ"},
+        )
+        excessive_precision = client.post(
+            "/payments/major-unit",
+            json={
+                **payload,
+                "idempotency_key": f"precision-{uuid.uuid4()}",
+                "amount": "12.345",
+            },
+        )
+
+    assert created.status_code == 201
+    assert created.json()["amount_minor"] == 1234
+    assert created.json()["idempotency_result"] == "CREATED"
+    assert replayed.status_code == 200
+    assert replayed.json()["id"] == created.json()["id"]
+    assert replayed.json()["idempotency_result"] == "REPLAYED"
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"]["code"] == "idempotency_key_payload_mismatch"
+    assert unsupported.status_code == 422
+    assert unsupported.json()["detail"]["code"] == "unsupported_currency"
+    assert excessive_precision.status_code == 422
+    assert excessive_precision.json()["detail"]["code"] == "invalid_major_amount"

@@ -16,6 +16,7 @@ from app.models.state_transition import StateTransition
 from app.schemas.payment import (
     PaymentAttemptRead,
     PaymentIntentCreate,
+    MajorUnitPaymentCreate,
     PaymentIntentList,
     PaymentIntentRead,
     PaymentState,
@@ -29,8 +30,81 @@ from app.services.payment_intents import (
     IdempotencyKeyConflict,
     create_payment_intent,
 )
+from app.services.payment_amounts import (
+    CURRENCY_PRECISION,
+    InvalidMajorAmount,
+    UnsupportedCurrency,
+    major_amount_to_minor,
+)
+from app.schemas.payment import MajorUnitPaymentCreate
 
 router = APIRouter(prefix="/payments", tags=["payments"])
+
+
+@router.get("/currencies")
+def supported_currencies() -> dict[str, dict[str, int]]:
+    return {
+        currency: {"precision": precision}
+        for currency, precision in CURRENCY_PRECISION.items()
+    }
+
+
+@router.post(
+    "/major-unit",
+    response_model=PaymentIntentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_major_unit_payment(
+    payload: MajorUnitPaymentCreate,
+    response: Response,
+    session: Session = Depends(get_db),
+) -> PaymentIntentRead:
+    try:
+        amount_minor = major_amount_to_minor(payload.amount, payload.currency)
+    except UnsupportedCurrency as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "unsupported_currency",
+                "message": f"{payload.currency} is not supported.",
+            },
+        ) from error
+    except InvalidMajorAmount as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "invalid_major_amount",
+                "message": str(error),
+            },
+        ) from error
+
+    minor_payload = PaymentIntentCreate(
+        merchant_id=payload.merchant_id,
+        amount_minor=amount_minor,
+        currency=payload.currency,
+        idempotency_key=payload.idempotency_key,
+    )
+    try:
+        payment, merchant_id, created = create_payment_intent(
+            session,
+            minor_payload,
+        )
+    except IdempotencyKeyConflict as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "idempotency_key_payload_mismatch",
+                "message": "This merchant has already used the idempotency key with a different payload.",
+            },
+        ) from error
+
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return _read_model(
+        payment,
+        merchant_id,
+        idempotency_result="CREATED" if created else "REPLAYED",
+    )
 
 
 def _read_model(

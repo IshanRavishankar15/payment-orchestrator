@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
@@ -30,6 +31,13 @@ class PaymentState(StrEnum):
 class PaymentIntentCreate(BaseModel):
     merchant_id: MerchantIdentifier
     amount_minor: Annotated[int, Field(gt=0, le=2_147_483_647)]
+    currency: CurrencyCode
+    idempotency_key: IdempotencyKey
+
+
+class MajorUnitPaymentCreate(BaseModel):
+    merchant_id: MerchantIdentifier
+    amount: Decimal = Field(gt=0)
     currency: CurrencyCode
     idempotency_key: IdempotencyKey
 
