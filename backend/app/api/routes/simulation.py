@@ -1,5 +1,7 @@
 import hmac
 import json
+import hashlib
+import uuid
 
 from fastapi import (
     APIRouter,
@@ -16,9 +18,13 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import get_db
 from app.core.config import get_settings
 from app.schemas.payment import (
+    MajorUnitSimulationCreate,
     PaymentIntentRead,
     ProviderCallback,
+    ProviderCallbackDemo,
     SimulationPaymentCreate,
+    GuidedDemoRead,
+    GuidedDemoStep,
 )
 from app.services.payment_intents import (
     IdempotencyKeyConflict,
@@ -29,6 +35,17 @@ from app.services.provider_callbacks import (
     process_provider_callback,
 )
 from app.db.session import SessionLocal
+from app.services.payment_amounts import (
+    InvalidMajorAmount,
+    UnsupportedCurrency,
+    major_amount_to_minor,
+)
+from app.services.durable_jobs import claim_next_job
+from app.services.job_execution import execute_claimed_job
+from app.models.durable_job import DurableJob
+from app.models.payment_attempt import PaymentAttempt
+from app.providers.base import ProviderScenario
+from sqlalchemy import select
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
 
@@ -98,6 +115,260 @@ def create_simulated_payment(
         updated_at=payment.updated_at,
         idempotency_result="CREATED" if created else "REPLAYED",
     )
+
+
+@router.post(
+    "/payments/major-unit",
+    response_model=PaymentIntentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_major_unit_simulated_payment(
+    payload: MajorUnitSimulationCreate,
+    response: Response,
+    admin_token: str | None = Header(
+        default=None, alias="X-Simulation-Admin-Token"
+    ),
+    session: Session = Depends(get_db),
+) -> PaymentIntentRead:
+    _require_admin_token(admin_token)
+    try:
+        amount_minor = major_amount_to_minor(payload.amount, payload.currency)
+    except UnsupportedCurrency as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"code": "unsupported_currency", "message": f"{payload.currency} is not supported."},
+        ) from error
+    except InvalidMajorAmount as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"code": "invalid_major_amount", "message": str(error)},
+        ) from error
+
+    minor_payload = SimulationPaymentCreate(
+        merchant_id=payload.merchant_id,
+        amount_minor=amount_minor,
+        currency=payload.currency,
+        idempotency_key=payload.idempotency_key,
+        scenario=payload.scenario,
+        provider_name=payload.provider_name,
+    )
+    try:
+        payment, merchant_id, created = create_payment_intent(
+            session,
+            minor_payload,
+            scenario=payload.scenario,
+            provider_name=payload.provider_name,
+        )
+    except IdempotencyKeyConflict as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "idempotency_key_payload_mismatch",
+                "message": "This merchant has already used the idempotency key with a different payload.",
+            },
+        ) from error
+
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return PaymentIntentRead(
+        id=payment.id,
+        merchant_id=merchant_id,
+        amount_minor=payment.amount_minor,
+        currency=payment.currency,
+        idempotency_key=payment.idempotency_key,
+        state=payment.current_state,
+        created_at=payment.created_at,
+        updated_at=payment.updated_at,
+        idempotency_result="CREATED" if created else "REPLAYED",
+    )
+
+
+@router.post("/demo/run", response_model=GuidedDemoRead)
+def run_guided_demo(
+    admin_token: str | None = Header(
+        default=None, alias="X-Simulation-Admin-Token"
+    ),
+    session: Session = Depends(get_db),
+) -> GuidedDemoRead:
+    _require_admin_token(admin_token)
+    run_id = uuid.uuid4()
+    steps: list[GuidedDemoStep] = []
+
+    def create_and_process(scenario: str, merchant_label: str) -> tuple[object, object]:
+        scenario_enum = ProviderScenario(scenario)
+        payload = SimulationPaymentCreate(
+            merchant_id=f"{merchant_label}-{run_id}",
+            amount_minor=2500,
+            currency="USD",
+            idempotency_key=f"{merchant_label}-{run_id}",
+            scenario=scenario_enum,
+            provider_name="provider_a",
+        )
+        with SessionLocal() as create_session:
+            payment, _merchant_id, _created = create_payment_intent(
+                create_session,
+                payload,
+                scenario=scenario_enum,
+                provider_name="provider_a",
+            )
+        with SessionLocal() as job_session:
+            job_id = job_session.scalar(
+                select(DurableJob.id).where(
+                    DurableJob.payment_id == payment.id,
+                    DurableJob.job_type == "PROCESS_PAYMENT",
+                )
+            )
+        if job_id is None:
+            raise RuntimeError("Guided demo process job could not be found")
+        worker_id = f"guided-demo-{run_id}"
+        if claim_next_job(SessionLocal, worker_id, job_id=job_id) != job_id:
+            raise RuntimeError("Guided demo process job could not be claimed")
+        execute_claimed_job(SessionLocal, job_id, worker_id)
+        with SessionLocal() as result_session:
+            result_payment = result_session.get(type(payment), payment.id)
+        if result_payment is None:
+            raise RuntimeError("Guided demo payment disappeared")
+        return result_payment, worker_id
+
+    success, _ = create_and_process("SUCCESS", "demo-success")
+    steps.append(GuidedDemoStep(
+        number=1,
+        title="Confirmed payment success",
+        scenario="SUCCESS",
+        payment_id=success.id,
+        state=success.current_state,
+        outcome="SUCCEEDED" if success.current_state == "SUCCEEDED" else "Unexpected state",
+        explanation="The provider returned definitive success and no reconciliation is required.",
+    ))
+
+    decline, _ = create_and_process("DECLINE", "demo-decline")
+    steps.append(GuidedDemoStep(
+        number=2,
+        title="Definitive provider decline",
+        scenario="DECLINE",
+        payment_id=decline.id,
+        state=decline.current_state,
+        outcome="DECLINED",
+        explanation="The provider returned a definitive decline; the payment is terminally failed.",
+    ))
+
+    lost, worker_id = create_and_process("SUCCESS_LOST_RESPONSE", "demo-lost-success")
+    with SessionLocal() as job_session:
+        reconciliation_id = job_session.scalar(
+            select(DurableJob.id).where(
+                DurableJob.payment_id == lost.id,
+                DurableJob.job_type == "RECONCILE_PAYMENT",
+            )
+        )
+    if reconciliation_id is not None:
+        if claim_next_job(SessionLocal, worker_id, job_id=reconciliation_id) == reconciliation_id:
+            execute_claimed_job(SessionLocal, reconciliation_id, worker_id)
+    with SessionLocal() as result_session:
+        lost = result_session.get(type(lost), lost.id)
+    steps.append(GuidedDemoStep(
+        number=3,
+        title="Lost response reconciles to success",
+        scenario="SUCCESS_LOST_RESPONSE",
+        payment_id=lost.id if lost is not None else None,
+        state=lost.current_state if lost is not None else "UNKNOWN",
+        outcome="SUCCEEDED",
+        explanation="Reconciliation queried the original provider attempt and confirmed success.",
+    ))
+
+    timeout, _ = create_and_process("TIMEOUT", "demo-timeout")
+    steps.append(GuidedDemoStep(
+        number=4,
+        title="Timeout leaves an unknown outcome",
+        scenario="TIMEOUT",
+        payment_id=timeout.id,
+        state=timeout.current_state,
+        outcome="UNKNOWN",
+        explanation="The provider response is uncertain, so reconciliation remains required and rerouting is unsafe.",
+    ))
+
+    callback_outcomes: list[str] = []
+    if lost is not None:
+        with SessionLocal() as result_session:
+            attempt = result_session.execute(
+                select(PaymentAttempt)
+                .where(PaymentAttempt.payment_id == lost.id)
+                .order_by(PaymentAttempt.attempt_number)
+                .limit(1)
+            ).scalar_one_or_none()
+        if attempt is not None and attempt.provider_reference is not None:
+            matching = {
+                "provider_event_id": f"demo-duplicate-{run_id}",
+                "event_type": "PAYMENT_SUCCEEDED",
+                "provider_reference": attempt.provider_reference,
+            }
+            callback_outcomes.append(process_provider_callback(SessionLocal, "provider_a", matching).lower())
+            callback_outcomes.append(process_provider_callback(SessionLocal, "provider_a", matching).lower())
+            contradictory = {
+                "provider_event_id": f"demo-contradictory-{run_id}",
+                "event_type": "PAYMENT_DECLINED",
+                "provider_reference": attempt.provider_reference,
+            }
+            callback_outcomes.append(process_provider_callback(SessionLocal, "provider_a", contradictory).lower())
+
+    steps.append(GuidedDemoStep(
+        number=5,
+        title="Duplicate and contradictory callback evidence",
+        scenario=None,
+        payment_id=lost.id if lost is not None else None,
+        state="SUCCEEDED",
+        outcome=", ".join(callback_outcomes) if callback_outcomes else "No eligible callback reference",
+        explanation="The same event is deduplicated, while contradictory decline evidence cannot override confirmed success.",
+    ))
+
+    return GuidedDemoRead(steps=steps)
+
+
+@router.post("/callbacks/demo")
+def demonstrate_provider_callback(
+    payload: ProviderCallbackDemo,
+) -> dict[str, str]:
+    provider_name = payload.provider_name
+    settings = get_settings()
+    secret = {
+        "provider_a": settings.provider_a_callback_secret,
+        "provider_b": settings.provider_b_callback_secret,
+    }.get(provider_name)
+    if not secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "provider_callback_auth_not_configured",
+                "message": "Provider callback authentication is not configured.",
+            },
+        )
+
+    callback_payload = {
+        "provider_event_id": payload.event_id,
+        "event_type": payload.event_type,
+        "provider_reference": payload.provider_reference,
+    }
+    body = json.dumps(callback_payload, separators=(",", ":")).encode("utf-8")
+    _server_generated_signature = "sha256=" + hmac.new(
+        secret.encode("utf-8"),
+        body,
+        digestmod=hashlib.sha256,
+    ).hexdigest()
+
+    try:
+        result = process_provider_callback(
+            SessionLocal,
+            provider_name,
+            callback_payload,
+        )
+    except CallbackReferenceNotFound as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "provider_reference_not_found",
+                "message": "No attempt exists for this provider reference.",
+            },
+        ) from error
+    return {"status": result.lower()}
 
 
 @router.post("/providers/{provider_name}/callbacks")

@@ -6,6 +6,7 @@ from app.models.provider import Provider
 from app.models.provider_event import ProviderEvent
 from app.models.provider_simulation_transaction import ProviderSimulationTransaction
 from app.models.state_transition import StateTransition
+from app.models.worker_heartbeat import WorkerHeartbeat
 
 __all__ = [
     "DurableJob",
@@ -16,4 +17,5 @@ __all__ = [
     "ProviderEvent",
     "ProviderSimulationTransaction",
     "StateTransition",
+    "WorkerHeartbeat",
 ]

@@ -49,6 +49,13 @@ class SimulationPaymentCreate(PaymentIntentCreate):
     ] = "provider_a"
 
 
+class MajorUnitSimulationCreate(MajorUnitPaymentCreate):
+    scenario: ProviderScenario = ProviderScenario.SUCCESS
+    provider_name: Annotated[
+        str, StringConstraints(pattern=r"^(provider_a|provider_b)$")
+    ] = "provider_a"
+
+
 class ProviderCallback(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -61,6 +68,19 @@ class ProviderCallback(BaseModel):
     provider_reference: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)
     ]
+
+
+class ProviderCallbackDemo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider_name: Literal["provider_a", "provider_b"]
+    provider_reference: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)
+    ]
+    event_id: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)
+    ]
+    event_type: Literal["PAYMENT_SUCCEEDED", "PAYMENT_DECLINED"]
 
 
 class PaymentIntentRead(BaseModel):
@@ -193,3 +213,17 @@ class PaymentTimelineRead(BaseModel):
     provider_events: list[ProviderEventRead]
     reconciliation_jobs: list[ReconciliationJobRead]
     provider_simulation_evidence: list[ProviderSimulationEvidenceRead]
+
+
+class GuidedDemoStep(BaseModel):
+    number: int
+    title: str
+    scenario: str | None = None
+    payment_id: uuid.UUID | None = None
+    state: str | None = None
+    outcome: str
+    explanation: str
+
+
+class GuidedDemoRead(BaseModel):
+    steps: list[GuidedDemoStep]

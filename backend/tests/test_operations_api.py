@@ -158,3 +158,57 @@ def test_operations_summary_and_durable_job_contract(monkeypatch) -> None:
     assert evidence["scenario"] == "TIMEOUT"
     assert evidence["outcome"] == "UNKNOWN"
     assert timeline_body["reconciliation_jobs"]
+
+
+def test_major_unit_scenario_creation_and_provider_b_selection(monkeypatch) -> None:
+    _configure_simulation(monkeypatch)
+    payload = {
+        "merchant_id": f"phase4-simulator-{uuid.uuid4()}",
+        "amount": "123.45",
+        "currency": "USD",
+        "idempotency_key": f"phase4-scenario-{uuid.uuid4()}",
+        "scenario": "SUCCESS",
+        "provider_name": "provider_b",
+    }
+
+    with TestClient(app) as client:
+        created = client.post(
+            "/simulation/payments/major-unit",
+            json=payload,
+            headers={"X-Simulation-Admin-Token": "phase1-admin"},
+        )
+
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["amount_minor"] == 12345
+    assert body["state"] == "CREATED"
+    assert body["idempotency_result"] == "CREATED"
+    payment_id = uuid.UUID(body["id"])
+
+    with SessionLocal() as session:
+        job = session.scalar(
+            select(DurableJob).where(DurableJob.payment_id == payment_id)
+        )
+    assert job is not None
+    assert job.provider_name == "provider_b"
+    assert job.scenario == "SUCCESS"
+
+
+def test_guided_demo_runs_persisted_scenarios(monkeypatch) -> None:
+    _configure_simulation(monkeypatch)
+    with TestClient(app) as client:
+        response = client.post(
+            "/simulation/demo/run",
+            json={},
+            headers={"X-Simulation-Admin-Token": "phase1-admin"},
+        )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert len(body["steps"]) == 5
+    assert [step["number"] for step in body["steps"]] == [1, 2, 3, 4, 5]
+    assert body["steps"][0]["state"] == "SUCCEEDED"
+    assert body["steps"][1]["state"] == "FAILED"
+    assert body["steps"][2]["state"] == "SUCCEEDED"
+    assert body["steps"][3]["state"] == "UNKNOWN"
+    assert "duplicate" in body["steps"][4]["outcome"]

@@ -14,6 +14,9 @@ async function proxy(
   const headers = new Headers();
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
+  if (process.env.SIMULATION_ADMIN_TOKEN) {
+    headers.set("x-simulation-admin-token", process.env.SIMULATION_ADMIN_TOKEN);
+  }
 
   let body: string | undefined;
   if (!["GET", "DELETE"].includes(method)) {

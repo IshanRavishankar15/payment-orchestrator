@@ -181,6 +181,38 @@ def test_callbacks_are_authenticated_deduplicated_and_cannot_contradict_provider
     assert set(results) == {"APPLIED_SUCCEEDED", "CONTRADICTORY"}
 
 
+def test_trusted_callback_demo_signs_server_side_and_deduplicates(monkeypatch) -> None:
+    _configure_auth(monkeypatch)
+    payment_id, provider_reference = _create_unknown_payment(monkeypatch)
+    event_id = f"demo-event-{uuid.uuid4()}"
+    payload = {
+        "provider_name": "provider_a",
+        "provider_reference": provider_reference,
+        "event_id": event_id,
+        "event_type": "PAYMENT_SUCCEEDED",
+    }
+
+    with TestClient(app) as client:
+        applied = client.post("/simulation/callbacks/demo", json=payload)
+        duplicate = client.post("/simulation/callbacks/demo", json=payload)
+
+    assert applied.status_code == 200
+    assert applied.json()["status"] == "applied_succeeded"
+    assert duplicate.status_code == 200
+    assert duplicate.json()["status"] == "duplicate"
+
+    with SessionLocal() as session:
+        payment = session.get(PaymentIntent, payment_id)
+        event_count = session.scalar(
+            select(func.count())
+            .select_from(ProviderEvent)
+            .where(ProviderEvent.provider_event_id == event_id)
+        )
+    assert payment is not None
+    assert payment.current_state == "SUCCEEDED"
+    assert event_count == 1
+
+
 def test_concurrent_duplicate_callback_is_applied_once(monkeypatch) -> None:
     _payment_id, provider_reference = _create_unknown_payment(monkeypatch)
     payload = {

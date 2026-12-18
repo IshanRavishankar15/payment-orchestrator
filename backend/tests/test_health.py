@@ -15,7 +15,7 @@ def test_health_reports_service_status() -> None:
     assert body["service"] == "payment-orchestrator-api"
     assert body["api"] == "ready"
     assert body["database"] in ("ready", "unknown")
-    assert body["worker"] == "not_verified"
+    assert body["worker"] in ("ready", "stale", "unavailable")
 
 
 def test_readiness_reports_database_dependency(monkeypatch) -> None:
@@ -43,4 +43,4 @@ def test_readiness_reports_database_dependency(monkeypatch) -> None:
     assert body["dependency"] == "database"
     assert body["api"] == "ready"
     assert body["database"] == "ready"
-    assert body["worker"] == "not_verified"
+    assert body["worker"] in ("ready", "stale", "unavailable")
