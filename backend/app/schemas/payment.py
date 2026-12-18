@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -62,15 +62,19 @@ class PaymentIntentRead(BaseModel):
     merchant_id: str
     amount_minor: int
     currency: str
+    idempotency_key: str
     state: PaymentState
     created_at: datetime
     updated_at: datetime
+    idempotency_result: Literal["CREATED", "REPLAYED"] | None = None
 
 
 class PaymentIntentList(BaseModel):
     items: list[PaymentIntentRead]
+    total: int
     limit: int
     offset: int
+    sort: str
 
 
 class PaymentAttemptRead(BaseModel):
@@ -101,6 +105,7 @@ class ProviderEventRead(BaseModel):
     provider_name: str
     provider_event_id: str
     event_type: str
+    provider_reference: str | None
     signature_valid: bool
     received_at: datetime
     processed_at: datetime | None
@@ -110,14 +115,67 @@ class ProviderEventRead(BaseModel):
 class ReconciliationJobRead(BaseModel):
     id: uuid.UUID
     attempt_id: uuid.UUID | None
+    payment_id: uuid.UUID
+    provider_name: str
+    scenario: str
     status: str
     retry_count: int
     max_retries: int
     available_at: datetime
+    lease_owner: str | None
     lease_expires_at: datetime | None
     last_error: str | None
     created_at: datetime
     updated_at: datetime
+
+
+class ProviderSimulationEvidenceRead(BaseModel):
+    provider_name: str
+    provider_reference: str
+    scenario: str
+    outcome: str
+    accepted: bool | None
+    status_query_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class DurableJobRead(ReconciliationJobRead):
+    job_type: str
+
+
+class DurableJobList(BaseModel):
+    items: list[DurableJobRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class ReconciliationPaymentRead(BaseModel):
+    payment: PaymentIntentRead
+    attempt: PaymentAttemptRead
+    job: ReconciliationJobRead
+
+
+class ReconciliationList(BaseModel):
+    items: list[ReconciliationPaymentRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class OperationsSummary(BaseModel):
+    total_payments: int
+    state_counts: dict[str, int]
+    terminal_payments: int
+    attention_payments: int
+    provider_counts: dict[str, int]
+    attempt_counts: dict[str, int]
+    reconciliation_counts: dict[str, int]
+    job_counts: dict[str, int]
+    recent_payments: list[PaymentIntentRead]
+    recent_transitions: list[StateTransitionRead]
+    reconciliation_activity: list[ReconciliationJobRead]
 
 
 class PaymentTimelineRead(BaseModel):
@@ -126,3 +184,4 @@ class PaymentTimelineRead(BaseModel):
     transitions: list[StateTransitionRead]
     provider_events: list[ProviderEventRead]
     reconciliation_jobs: list[ReconciliationJobRead]
+    provider_simulation_evidence: list[ProviderSimulationEvidenceRead]

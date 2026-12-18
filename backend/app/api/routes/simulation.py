@@ -92,9 +92,11 @@ def create_simulated_payment(
         merchant_id=merchant_id,
         amount_minor=payment.amount_minor,
         currency=payment.currency,
+        idempotency_key=payment.idempotency_key,
         state=payment.current_state,
         created_at=payment.created_at,
         updated_at=payment.updated_at,
+        idempotency_result="CREATED" if created else "REPLAYED",
     )
 
 

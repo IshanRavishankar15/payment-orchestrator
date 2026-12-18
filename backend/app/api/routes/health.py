@@ -13,7 +13,13 @@ router = APIRouter(tags=["health"])
 
 @router.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "service": "payment-orchestrator-api"}
+    return {
+        "status": "ok",
+        "service": "payment-orchestrator-api",
+        "api": "ready",
+        "database": "unknown",
+        "worker": "not_verified",
+    }
 
 
 @router.get("/ready", response_model=None)
@@ -25,6 +31,18 @@ def readiness() -> JSONResponse | dict[str, str]:
         logger.exception("Database readiness check failed")
         return JSONResponse(
             status_code=503,
-            content={"status": "not_ready", "dependency": "database"},
+            content={
+                "status": "not_ready",
+                "dependency": "database",
+                "api": "ready",
+                "database": "unavailable",
+                "worker": "not_verified",
+            },
         )
-    return {"status": "ready", "dependency": "database"}
+    return {
+        "status": "ready",
+        "dependency": "database",
+        "api": "ready",
+        "database": "ready",
+        "worker": "not_verified",
+    }

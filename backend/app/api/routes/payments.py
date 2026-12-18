@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db
@@ -11,6 +11,7 @@ from app.models.payment_attempt import PaymentAttempt
 from app.models.payment_intent import PaymentIntent
 from app.models.provider import Provider
 from app.models.provider_event import ProviderEvent
+from app.models.provider_simulation_transaction import ProviderSimulationTransaction
 from app.models.state_transition import StateTransition
 from app.schemas.payment import (
     PaymentAttemptRead,
@@ -19,6 +20,7 @@ from app.schemas.payment import (
     PaymentIntentRead,
     PaymentState,
     PaymentTimelineRead,
+    ProviderSimulationEvidenceRead,
     ProviderEventRead,
     ReconciliationJobRead,
     StateTransitionRead,
@@ -31,15 +33,21 @@ from app.services.payment_intents import (
 router = APIRouter(prefix="/payments", tags=["payments"])
 
 
-def _read_model(payment: PaymentIntent, merchant_id: str) -> PaymentIntentRead:
+def _read_model(
+    payment: PaymentIntent,
+    merchant_id: str,
+    idempotency_result: str | None = None,
+) -> PaymentIntentRead:
     return PaymentIntentRead(
         id=payment.id,
         merchant_id=merchant_id,
         amount_minor=payment.amount_minor,
         currency=payment.currency,
+        idempotency_key=payment.idempotency_key,
         state=payment.current_state,
         created_at=payment.created_at,
         updated_at=payment.updated_at,
+        idempotency_result=idempotency_result,
     )
 
 
@@ -66,34 +74,78 @@ def create_payment(
 
     if not created:
         response.status_code = status.HTTP_200_OK
-    return _read_model(payment, merchant_id)
+    return _read_model(
+        payment,
+        merchant_id,
+        idempotency_result="CREATED" if created else "REPLAYED",
+    )
 
 
 @router.get("", response_model=PaymentIntentList)
 def list_payments(
     merchant_id: str | None = Query(default=None, min_length=1, max_length=100),
     state: PaymentState | None = None,
+    payment_id: uuid.UUID | None = None,
+    provider_name: str | None = Query(default=None, pattern=r"^(provider_a|provider_b)$"),
+    sort: str = Query(default="created_at_desc", pattern=r"^(created_at_desc|created_at_asc|updated_at_desc|updated_at_asc)$"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     session: Session = Depends(get_db),
 ) -> PaymentIntentList:
-    statement = (
-        select(PaymentIntent, Merchant.external_id)
+    statement = select(PaymentIntent, Merchant.external_id).join(
+        Merchant, Merchant.id == PaymentIntent.merchant_id
+    )
+    count_statement = (
+        select(func.count())
+        .select_from(PaymentIntent)
         .join(Merchant, Merchant.id == PaymentIntent.merchant_id)
-        .order_by(PaymentIntent.created_at.desc(), PaymentIntent.id.desc())
-        .limit(limit)
-        .offset(offset)
     )
     if merchant_id is not None:
         statement = statement.where(Merchant.external_id == merchant_id.strip())
+        count_statement = count_statement.where(
+            Merchant.external_id == merchant_id.strip()
+        )
     if state is not None:
         statement = statement.where(PaymentIntent.current_state == state.value)
+        count_statement = count_statement.where(
+            PaymentIntent.current_state == state.value
+        )
+    if payment_id is not None:
+        statement = statement.where(PaymentIntent.id == payment_id)
+        count_statement = count_statement.where(PaymentIntent.id == payment_id)
+    if provider_name is not None:
+        provider_filter = exists(
+            select(PaymentAttempt.id).join(
+                Provider,
+                Provider.id == PaymentAttempt.provider_id,
+            ).where(
+                PaymentAttempt.payment_id == PaymentIntent.id,
+                Provider.name == provider_name,
+            )
+        )
+        statement = statement.where(provider_filter)
+        count_statement = count_statement.where(provider_filter)
+
+    sort_columns = {
+        "created_at_desc": (PaymentIntent.created_at.desc(), PaymentIntent.id.desc()),
+        "created_at_asc": (PaymentIntent.created_at.asc(), PaymentIntent.id.asc()),
+        "updated_at_desc": (PaymentIntent.updated_at.desc(), PaymentIntent.id.desc()),
+        "updated_at_asc": (PaymentIntent.updated_at.asc(), PaymentIntent.id.asc()),
+    }
+    statement = statement.order_by(*sort_columns[sort]).limit(limit).offset(offset)
 
     items = [
         _read_model(payment, external_id)
         for payment, external_id in session.execute(statement).all()
     ]
-    return PaymentIntentList(items=items, limit=limit, offset=offset)
+    total = session.scalar(count_statement) or 0
+    return PaymentIntentList(
+        items=items,
+        total=total,
+        limit=limit,
+        offset=offset,
+        sort=sort,
+    )
 
 
 @router.get("/{payment_id}", response_model=PaymentIntentRead)
@@ -175,6 +227,16 @@ def get_payment_timeline(
         .order_by(DurableJob.created_at, DurableJob.id)
     ).all()
 
+    provider_evidence = session.execute(
+        select(ProviderSimulationTransaction, Provider.name)
+        .join(Provider, Provider.id == ProviderSimulationTransaction.provider_id)
+        .where(ProviderSimulationTransaction.payment_id == payment_id)
+        .order_by(
+            ProviderSimulationTransaction.created_at,
+            ProviderSimulationTransaction.id,
+        )
+    ).all()
+
     return PaymentTimelineRead(
         payment=_read_model(payment_result[0], payment_result[1]),
         attempts=[
@@ -210,6 +272,7 @@ def get_payment_timeline(
                 provider_name=provider_name,
                 provider_event_id=event.provider_event_id,
                 event_type=event.event_type,
+                provider_reference=event.payload.get("provider_reference"),
                 signature_valid=event.signature_valid,
                 received_at=event.received_at,
                 processed_at=event.processed_at,
@@ -221,15 +284,32 @@ def get_payment_timeline(
             ReconciliationJobRead(
                 id=job.id,
                 attempt_id=job.attempt_id,
+                payment_id=job.payment_id,
+                provider_name=job.provider_name,
+                scenario=job.scenario,
                 status=job.status,
                 retry_count=job.retry_count,
                 max_retries=job.max_retries,
                 available_at=job.available_at,
+                lease_owner=job.lease_owner,
                 lease_expires_at=job.lease_expires_at,
                 last_error=job.last_error,
                 created_at=job.created_at,
                 updated_at=job.updated_at,
             )
             for job in reconciliation_jobs
+        ],
+        provider_simulation_evidence=[
+            ProviderSimulationEvidenceRead(
+                provider_name=provider_name,
+                provider_reference=evidence.provider_reference,
+                scenario=evidence.scenario,
+                outcome=evidence.outcome,
+                accepted=evidence.accepted,
+                status_query_count=evidence.status_query_count,
+                created_at=evidence.created_at,
+                updated_at=evidence.updated_at,
+            )
+            for evidence, provider_name in provider_evidence
         ],
     )

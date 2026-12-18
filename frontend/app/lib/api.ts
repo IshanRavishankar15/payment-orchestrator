@@ -8,17 +8,62 @@ export type PaymentState =
 export type PaymentIntent = {
   id: string;
   merchant_id: string;
+  idempotency_key: string;
   amount_minor: number;
   currency: string;
   state: PaymentState;
   created_at: string;
   updated_at: string;
+  idempotency_result?: "CREATED" | "REPLAYED" | null;
 };
 
 export type PaymentIntentList = {
   items: PaymentIntent[];
+  total: number;
   limit: number;
   offset: number;
+  sort: string;
+};
+
+export type OperationsSummary = {
+  total_payments: number;
+  state_counts: Record<string, number>;
+  terminal_payments: number;
+  attention_payments: number;
+  provider_counts: Record<string, number>;
+  attempt_counts: Record<string, number>;
+  reconciliation_counts: Record<string, number>;
+  job_counts: Record<string, number>;
+  recent_payments: PaymentIntent[];
+  recent_transitions: PaymentTransition[];
+  reconciliation_activity: ReconciliationJob[];
+};
+
+export type PaymentTransition = {
+  id: string;
+  from_state: PaymentState | null;
+  to_state: PaymentState;
+  reason: string;
+  attempt_id: string | null;
+  provider_event_row_id: string | null;
+  occurred_at: string;
+};
+
+export type ReconciliationJob = {
+  id: string;
+  attempt_id: string | null;
+  payment_id: string;
+  provider_name: string;
+  scenario: string;
+  status: "PENDING" | "PROCESSING" | "COMPLETED" | "DEAD";
+  retry_count: number;
+  max_retries: number;
+  available_at: string;
+  lease_owner: string | null;
+  lease_expires_at: string | null;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 export type PaymentTimeline = {
@@ -57,10 +102,14 @@ export type PaymentTimeline = {
   reconciliation_jobs: {
     id: string;
     attempt_id: string | null;
+    payment_id: string;
+    provider_name: string;
+    scenario: string;
     status: string;
     retry_count: number;
     max_retries: number;
     available_at: string;
+    lease_owner: string | null;
     lease_expires_at: string | null;
     last_error: string | null;
     created_at: string;
@@ -72,17 +121,45 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     path: string,
+    public readonly detail?: unknown,
   ) {
-    super(`Backend request ${path} failed with HTTP ${status}.`);
+    super(
+      typeof detail === "object" &&
+      detail !== null &&
+      "message" in detail &&
+      typeof (detail as { message?: unknown }).message === "string"
+        ? (detail as { message: string }).message
+        : `Backend request ${path} failed with HTTP ${status}.`,
+    );
     this.name = "ApiError";
   }
 }
 
-export async function fetchApi<T>(path: string): Promise<T> {
+export async function fetchApi<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
   const apiBaseUrl = process.env.API_BASE_URL ?? "http://localhost:8000";
-  const response = await fetch(`${apiBaseUrl}${path}`, { cache: "no-store" });
+  const response = await fetch(`${apiBaseUrl}${path}`, {
+    ...init,
+    cache: "no-store",
+  });
+  const body = await response.text();
   if (!response.ok) {
-    throw new ApiError(response.status, path);
+    let detail: unknown;
+    try {
+      detail = body ? JSON.parse(body) : undefined;
+      if (
+        typeof detail === "object" &&
+        detail !== null &&
+        "detail" in detail
+      ) {
+        detail = (detail as { detail: unknown }).detail;
+      }
+    } catch {
+      detail = body || undefined;
+    }
+    throw new ApiError(response.status, path, detail);
   }
-  return (await response.json()) as T;
+  return (body ? JSON.parse(body) : undefined) as T;
 }

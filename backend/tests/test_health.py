@@ -10,10 +10,12 @@ def test_health_reports_service_status() -> None:
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {
-        "status": "ok",
-        "service": "payment-orchestrator-api",
-    }
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["service"] == "payment-orchestrator-api"
+    assert body["api"] == "ready"
+    assert body["database"] in ("ready", "unknown")
+    assert body["worker"] == "not_verified"
 
 
 def test_readiness_reports_database_dependency(monkeypatch) -> None:
@@ -36,4 +38,9 @@ def test_readiness_reports_database_dependency(monkeypatch) -> None:
     response = client.get("/ready")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ready", "dependency": "database"}
+    body = response.json()
+    assert body["status"] == "ready"
+    assert body["dependency"] == "database"
+    assert body["api"] == "ready"
+    assert body["database"] == "ready"
+    assert body["worker"] == "not_verified"
