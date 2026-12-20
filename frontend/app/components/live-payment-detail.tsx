@@ -97,7 +97,7 @@ export function LivePaymentDetail({ id }: { id: string }) {
 
   return (
     <div className="live-detail">
-      <div className="polling-bar" role="status">
+      <div className="polling-bar" role="status" aria-live="polite">
         <span className={polling && activeWork(timeline) && !error ? "live-indicator" : "live-indicator live-indicator-offline"} />
         <span>{polling && activeWork(timeline) ? "Polling live payment data" : "Polling stopped"}</span>
         <span>{lastUpdated ? `Last updated ${lastUpdated.toLocaleTimeString()}` : "Awaiting first update"}</span>
@@ -121,6 +121,25 @@ export function LivePaymentDetail({ id }: { id: string }) {
             <div><span className="metric-label">Merchant</span><strong>{timeline.payment.merchant_id}</strong></div>
             <div><span className="metric-label">State</span><StatePill state={timeline.payment.state} /></div>
             <div><span className="metric-label">Updated</span><strong>{formatDate(timeline.payment.updated_at)}</strong></div>
+            <div><span className="metric-label">Currency</span><strong>{timeline.payment.currency}</strong></div>
+            <div><span className="metric-label">Idempotency key</span><strong>{timeline.payment.idempotency_key}</strong></div>
+          </section>
+
+          <section className={`panel state-explanation state-explanation-${timeline.payment.state.toLowerCase()}`}>
+            <strong>
+              {timeline.payment.state === "SUCCEEDED" ? "Outcome confirmed" :
+               timeline.payment.state === "FAILED" ? "Definitive failure" :
+               timeline.payment.state === "UNKNOWN" ? "Outcome unresolved" :
+               timeline.payment.state === "PROCESSING" ? "Provider processing" :
+               "Payment created"}
+            </strong>
+            <p>
+              {timeline.payment.state === "SUCCEEDED" ? "The provider or reconciliation evidence has confirmed a successful outcome." :
+               timeline.payment.state === "FAILED" ? "Definitive provider evidence shows that the payment was declined or not accepted." :
+               timeline.payment.state === "UNKNOWN" ? "The original provider response was uncertain. Reconciliation investigates only the original attempt." :
+               timeline.payment.state === "PROCESSING" ? "The durable worker is executing or awaiting the provider attempt." :
+               "The payment intent exists and awaits durable provider processing."}
+            </p>
           </section>
 
           <div className="detail-grid">
@@ -187,6 +206,24 @@ export function LivePaymentDetail({ id }: { id: string }) {
               ) : <div className="empty-state"><strong>No reconciliation scheduled</strong></div>}
             </section>
           </div>
+
+          <section className="panel">
+            <div className="panel-heading"><div><h2>Provider simulation evidence</h2><p>Persisted synthetic provider transaction record</p></div></div>
+            {timeline.provider_simulation_evidence.length ? (
+              <div className="activity-list evidence-list">
+                {timeline.provider_simulation_evidence.map((evidence) => (
+                  <article className="activity-card" key={evidence.provider_reference}>
+                    <div className="activity-heading">
+                      <strong>{evidence.provider_name}</strong>
+                      <span className={`state-pill state-${evidence.outcome.toLowerCase()}`}>{evidence.outcome}</span>
+                    </div>
+                    <p>{evidence.provider_reference} · Scenario {evidence.scenario}</p>
+                    <small>{evidence.accepted === null ? "Acceptance state: not reported" : `Accepted: ${evidence.accepted ? "yes" : "no"}`} · Status queries: {evidence.status_query_count}</small>
+                  </article>
+                ))}
+              </div>
+            ) : <div className="empty-state"><strong>No provider transaction evidence</strong></div>}
+          </section>
         </>
       ) : null}
       <Link className="back-link" href="/payments">← Back to payment explorer</Link>

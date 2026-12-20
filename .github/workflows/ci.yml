@@ -73,3 +73,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate Compose configuration
         run: docker compose config --quiet
+      - name: Start containerized smoke stack
+        run: docker compose up --build -d db api worker web
+      - name: Wait for services
+        run: |
+          for i in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:3000/ >/dev/null &&
+               curl --fail --silent http://127.0.0.1:8000/ready >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs api worker web
+          exit 1
+      - name: Run containerized route and API smoke checks
+        run: docker compose run --rm -e SMOKE_BASE_URL=http://web:3000 web npm run smoke

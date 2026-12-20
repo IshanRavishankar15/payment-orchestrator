@@ -4,21 +4,26 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const navigation = [
-  { href: "/", label: "Operations", short: "OV" },
-  { href: "/payments", label: "Payments", short: "PY" },
-  { href: "/create", label: "Create payment", short: "+" },
-  { href: "/simulator", label: "Simulator", short: "SI" },
-  { href: "/reconciliation", label: "Reconciliation", short: "RC" },
-  { href: "/callbacks", label: "Callbacks", short: "CB" },
-  { href: "/jobs", label: "Durable jobs", short: "JB" },
-  { href: "/demo", label: "Guided demo", short: "GD" },
+  { href: "/", label: "Overview", short: "01" },
+  { href: "/payments", label: "Payments", short: "02" },
+  { href: "/create", label: "Create", short: "+" },
+  { href: "/simulator", label: "Simulator", short: "03" },
+  { href: "/reconciliation", label: "Reconciliation", short: "04" },
+  { href: "/callbacks", label: "Callbacks", short: "05" },
+  { href: "/jobs", label: "Durable jobs", short: "06" },
+  { href: "/demo", label: "Guided demo", short: "07" },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const current =
+    navigation.find((item) =>
+      item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)
+    )?.label ?? "Operations";
 
   return (
     <main className="app-shell">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <aside className="sidebar">
         <Link className="brand" href="/" aria-label="Payment Orchestrator operations">
           <span className="brand-mark" aria-hidden="true">P</span>
@@ -57,9 +62,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <p className="sidebar-footer">No real payments or credentials</p>
       </aside>
-      <section className="main-content">
+      <section className="main-content" id="main-content" tabIndex={-1}>
         <header className="topbar">
-          <div className="breadcrumb">Workspace <span>/</span> Operations console</div>
+          <div className="breadcrumb"><span className="breadcrumb-root">Workspace</span><span>/</span>{current}</div>
           <div className="topbar-status">
             <span className="live-indicator" />
             Live backend data

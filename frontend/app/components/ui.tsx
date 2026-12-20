@@ -7,15 +7,21 @@ export function StatePill({ state }: { state: string }) {
 }
 
 export function formatAmount(amountMinor: number, currency: string): string {
+  const precision: Record<string, number> = {
+    JPY: 0,
+    KWD: 3,
+  };
+  const digits = precision[currency] ?? 2;
+  const divisor = 10 ** digits;
   try {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(amountMinor / 100);
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(amountMinor / divisor);
   } catch {
-    return `${currency} ${(amountMinor / 100).toFixed(2)}`;
+    return `${currency} ${(amountMinor / divisor).toFixed(digits)}`;
   }
 }
 

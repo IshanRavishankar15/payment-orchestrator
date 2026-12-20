@@ -2,6 +2,7 @@ import hmac
 import json
 import hashlib
 import uuid
+import time
 
 from fastapi import (
     APIRouter,
@@ -221,9 +222,17 @@ def run_guided_demo(
         if job_id is None:
             raise RuntimeError("Guided demo process job could not be found")
         worker_id = f"guided-demo-{run_id}"
-        if claim_next_job(SessionLocal, worker_id, job_id=job_id) != job_id:
-            raise RuntimeError("Guided demo process job could not be claimed")
-        execute_claimed_job(SessionLocal, job_id, worker_id)
+        claimed = claim_next_job(SessionLocal, worker_id, job_id=job_id)
+        if claimed == job_id:
+            execute_claimed_job(SessionLocal, job_id, worker_id)
+        else:
+            terminal_or_known_states = {"SUCCEEDED", "FAILED", "UNKNOWN"}
+            for _ in range(50):
+                with SessionLocal() as result_session:
+                    observed = result_session.get(type(payment), payment.id)
+                if observed is not None and observed.current_state in terminal_or_known_states:
+                    break
+                time.sleep(0.1)
         with SessionLocal() as result_session:
             result_payment = result_session.get(type(payment), payment.id)
         if result_payment is None:
@@ -263,6 +272,13 @@ def run_guided_demo(
     if reconciliation_id is not None:
         if claim_next_job(SessionLocal, worker_id, job_id=reconciliation_id) == reconciliation_id:
             execute_claimed_job(SessionLocal, reconciliation_id, worker_id)
+        else:
+            for _ in range(50):
+                with SessionLocal() as result_session:
+                    observed = result_session.get(type(lost), lost.id)
+                if observed is not None and observed.current_state in ("SUCCEEDED", "FAILED"):
+                    break
+                time.sleep(0.1)
     with SessionLocal() as result_session:
         lost = result_session.get(type(lost), lost.id)
     steps.append(GuidedDemoStep(

@@ -53,26 +53,31 @@ export default async function OverviewPage() {
               <span className="metric-label">Total payments</span>
               <strong>{data.total_payments}</strong>
               <small>Across all states</small>
+              <span className="metric-accent" aria-hidden="true" />
             </article>
             <article className="metric-card metric-success">
               <span className="metric-label">Succeeded</span>
               <strong>{data.state_counts.SUCCEEDED ?? 0}</strong>
               <small>Terminal success</small>
+              <span className="metric-accent" aria-hidden="true" />
             </article>
             <article className="metric-card metric-attention">
               <span className="metric-label">Needs attention</span>
               <strong>{data.attention_payments}</strong>
               <small>Failed or unknown</small>
+              <span className="metric-accent" aria-hidden="true" />
             </article>
             <article className="metric-card metric-processing">
               <span className="metric-label">Processing</span>
               <strong>{data.state_counts.PROCESSING ?? 0}</strong>
               <small>Active provider work</small>
+              <span className="metric-accent" aria-hidden="true" />
             </article>
             <article className="metric-card">
               <span className="metric-label">Terminal</span>
               <strong>{data.terminal_payments}</strong>
               <small>Succeeded or failed</small>
+              <span className="metric-accent" aria-hidden="true" />
             </article>
           </section>
 
@@ -88,7 +93,10 @@ export default async function OverviewPage() {
                 {["CREATED", "PROCESSING", "SUCCEEDED", "FAILED", "UNKNOWN"].map((state) => (
                   <div className="state-row" key={state}>
                     <StatePill state={state} />
-                    <strong>{data.state_counts[state] ?? 0}</strong>
+                    <div className="state-row-value">
+                      <span className={`state-bar state-bar-${state.toLowerCase()}`} style={{ width: `${data.total_payments ? Math.max(4, ((data.state_counts[state] ?? 0) / data.total_payments) * 100) : 0}%` }} />
+                      <strong>{data.state_counts[state] ?? 0}</strong>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -112,6 +120,35 @@ export default async function OverviewPage() {
               </div>
             </section>
           </div>
+
+          <section className="panel provider-panel">
+            <div className="panel-heading">
+              <div>
+                <h2>Provider activity</h2>
+                <p>Attempt distribution across simulated providers</p>
+              </div>
+              <Link className="text-link" href="/simulator">Run scenario</Link>
+            </div>
+            <div className="provider-grid">
+              {["provider_a", "provider_b"].map((provider) => {
+                const count = data.provider_counts[provider] ?? 0;
+                const total = Object.values(data.provider_counts).reduce((sum, value) => sum + value, 0);
+                const percentage = total ? Math.round((count / total) * 100) : 0;
+                return (
+                  <div className="provider-row" key={provider}>
+                    <div className="provider-heading">
+                      <span className="provider-mark">{provider === "provider_a" ? "A" : "B"}</span>
+                      <div><strong>{provider}</strong><small>{count} attempts</small></div>
+                      <b>{percentage}%</b>
+                    </div>
+                    <div className="progress-track" aria-label={`${provider} ${percentage}% of attempts`}>
+                      <span style={{ width: `${percentage}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
 
           <section className="panel table-panel">
             <div className="panel-heading">
