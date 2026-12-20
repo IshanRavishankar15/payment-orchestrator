@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PageHeading, StatePill, formatDate } from "../components/ui";
+import { PageHeading, StatePill, formatDate, formatStatusLabel } from "../components/ui";
 import { ApiError, fetchApi, type ReconciliationJob } from "../lib/api";
 
 export const dynamic = "force-dynamic";
@@ -51,8 +51,8 @@ export default async function JobsPage({
       <PageHeading eyebrow="DURABLE WORK" title="Durable jobs" subtitle="Inspect persisted work, retries, leases, availability, and safe errors." />
       <div className="metrics-grid">
         <div className="metric-card"><span className="metric-label">API</span><strong>{health ? "Ready" : "Unknown"}</strong><small>Readiness endpoint</small></div>
-        <div className="metric-card"><span className="metric-label">Database</span><strong>{health?.database ?? "Unknown"}</strong><small>Verified dependency</small></div>
-        <div className="metric-card"><span className="metric-label">Worker</span><strong>{health?.worker ?? "Unknown"}</strong><small>Heartbeat verification</small></div>
+        <div className="metric-card"><span className="metric-label">Database</span><strong>{formatStatusLabel(health?.database)}</strong><small>Verified dependency</small></div>
+        <div className="metric-card"><span className="metric-label">Worker</span><strong>{formatStatusLabel(health?.worker)}</strong><small>Heartbeat verification</small></div>
         <div className="metric-card"><span className="metric-label">Matching jobs</span><strong>{data?.total ?? 0}</strong><small>Across active filters</small></div>
         <div className="metric-card"><span className="metric-label">Page size</span><strong>{data?.limit ?? 50}</strong><small>Stable pagination</small></div>
       </div>
@@ -74,7 +74,7 @@ export default async function JobsPage({
               <tr key={job.id}>
                 <td className="merchant-cell">{job.id.slice(0,8)}</td>
                 <td>{job.job_type}</td>
-                <td><Link className="payment-link" href={`/payments/${job.payment_id}`}>{job.payment_id.slice(0,8)}</Link></td>
+                <td><Link className="payment-link" href={`/payments/${job.payment_id}?from=jobs`}>{job.payment_id.slice(0,8)}</Link></td>
                 <td>{job.provider_name}</td>
                 <td><StatePill state={job.status} /></td>
                 <td>{job.retry_count}/{job.max_retries}</td>

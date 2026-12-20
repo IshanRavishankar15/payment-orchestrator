@@ -110,7 +110,7 @@ export default function SimulatorPage() {
             <>
               <div><strong>{result.idempotency_result === "REPLAYED" ? "Existing payment replayed" : "Scenario payment created"}</strong><p>{result.merchant_id} · {result.currency} {result.amount_minor} minor units</p></div>
               <div><StatePill state={result.state} /></div>
-              <Link className="button button-primary" href={`/payments/${result.id}`}>Observe payment timeline</Link>
+              <Link className="button button-primary" href={`/payments/${result.id}?from=simulator`}>Observe payment timeline</Link>
             </>
           ) : null}
         </section>

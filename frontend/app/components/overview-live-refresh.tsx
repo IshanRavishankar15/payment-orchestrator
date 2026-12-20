@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
 export function OverviewLiveRefresh() {
   const inFlight = useRef(false);
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
+  const router = useRouter();
 
   const refresh = useCallback(async () => {
     if (inFlight.current || document.hidden) return;
@@ -14,11 +16,11 @@ export function OverviewLiveRefresh() {
       if (!response.ok) return;
       await response.json();
       setLastRefresh(new Date());
-      window.location.reload();
+      router.refresh();
     } finally {
       inFlight.current = false;
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;

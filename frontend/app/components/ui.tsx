@@ -32,6 +32,21 @@ export function formatDate(value: string): string {
   }).format(new Date(value));
 }
 
+export function formatStatusLabel(value: string | null | undefined): string {
+  switch (value?.toLowerCase()) {
+    case "ready":
+      return "Ready";
+    case "stale":
+      return "Stale";
+    case "unavailable":
+      return "Unavailable";
+    case "unknown":
+      return "Unknown";
+    default:
+      return "Unknown";
+  }
+}
+
 export function PageHeading({
   eyebrow,
   title,

@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy import select, func
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.db.session import engine
 from app.db.session import SessionLocal
@@ -14,28 +15,36 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["health"])
 
 
+def _worker_status(session: Session) -> str:
+    heartbeat = session.scalar(
+        select(WorkerHeartbeat.heartbeat_at)
+        .order_by(WorkerHeartbeat.heartbeat_at.desc())
+        .limit(1)
+    )
+    if heartbeat is None:
+        return "stale"
+    age = session.scalar(
+        select(func.extract("epoch", func.now() - heartbeat))
+    )
+    return "ready" if age is not None and age <= 15 else "stale"
+
+
 @router.get("/health")
 def health() -> dict[str, str]:
+    database_status = "ready"
     worker_status = "stale"
     try:
         with SessionLocal() as session:
-            heartbeat = session.scalar(
-                select(WorkerHeartbeat.heartbeat_at)
-                .order_by(WorkerHeartbeat.heartbeat_at.desc())
-                .limit(1)
-            )
-            if heartbeat is not None:
-                age = session.scalar(
-                    select(func.extract("epoch", func.now() - heartbeat))
-                )
-                worker_status = "ready" if age is not None and age <= 15 else "stale"
+            session.execute(text("SELECT 1"))
+            worker_status = _worker_status(session)
     except SQLAlchemyError:
+        database_status = "unavailable"
         worker_status = "unavailable"
     return {
         "status": "ok",
         "service": "payment-orchestrator-api",
         "api": "ready",
-        "database": "unknown",
+        "database": database_status,
         "worker": worker_status,
     }
 
@@ -60,16 +69,7 @@ def readiness() -> JSONResponse | dict[str, str]:
     worker_status = "stale"
     try:
         with SessionLocal() as session:
-            heartbeat = session.scalar(
-                select(WorkerHeartbeat.heartbeat_at)
-                .order_by(WorkerHeartbeat.heartbeat_at.desc())
-                .limit(1)
-            )
-            if heartbeat is not None:
-                age = session.scalar(
-                    select(func.extract("epoch", func.now() - heartbeat))
-                )
-                worker_status = "ready" if age is not None and age <= 15 else "stale"
+            worker_status = _worker_status(session)
     except SQLAlchemyError:
         worker_status = "unavailable"
     return {

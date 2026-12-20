@@ -14,7 +14,7 @@ def test_health_reports_service_status() -> None:
     assert body["status"] == "ok"
     assert body["service"] == "payment-orchestrator-api"
     assert body["api"] == "ready"
-    assert body["database"] in ("ready", "unknown")
+    assert body["database"] in ("ready", "unavailable")
     assert body["worker"] in ("ready", "stale", "unavailable")
 
 

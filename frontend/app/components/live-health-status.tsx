@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatStatusLabel } from "./ui";
 
 type Health = {
   status: string;
@@ -85,10 +86,12 @@ export function LiveHealthStatus() {
       <span className={ready ? "live-indicator" : "live-indicator live-indicator-offline"} />
       <span>
         {ready
-          ? "API · DB · Worker ready"
+          ? "API · DB · Worker Ready"
           : offline
-            ? "Health unavailable"
-            : "Checking infrastructure"}
+                ? "Health Unavailable"
+                : health?.database === "ready" && health.worker === "stale"
+                  ? "API Ready · Database Ready · Worker Stale"
+                  : `API ${formatStatusLabel(health?.api)} · Database ${formatStatusLabel(health?.database)} · Worker ${formatStatusLabel(health?.worker)}`}
       </span>
     </div>
   );

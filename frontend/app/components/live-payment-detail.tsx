@@ -16,7 +16,16 @@ function activeWork(timeline: PaymentTimeline | null) {
   return false;
 }
 
-export function LivePaymentDetail({ id }: { id: string }) {
+const returnDestinations: Record<string, { href: string; label: string }> = {
+  payments: { href: "/payments", label: "Back to payments" },
+  reconciliation: { href: "/reconciliation", label: "Back to reconciliation" },
+  callbacks: { href: "/callbacks", label: "Back to callbacks" },
+  jobs: { href: "/jobs", label: "Back to durable jobs" },
+  simulator: { href: "/simulator", label: "Back to scenario simulator" },
+  demo: { href: "/demo", label: "Back to guided demo" },
+};
+
+export function LivePaymentDetail({ id, from }: { id: string; from?: string }) {
   const [timeline, setTimeline] = useState<PaymentTimeline | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -95,9 +104,17 @@ export function LivePaymentDetail({ id }: { id: string }) {
     }
   }, [timeline]);
 
+  const returnDestination =
+    from && returnDestinations[from]
+      ? returnDestinations[from]
+      : { href: "/payments", label: "Back to payments" };
+
   return (
     <div className="live-detail">
       <div className="polling-bar" role="status" aria-live="polite">
+        <Link className="timeline-return-link" href={returnDestination.href} aria-label={returnDestination.label}>
+          ← {returnDestination.label}
+        </Link>
         <span className={polling && activeWork(timeline) && !error ? "live-indicator" : "live-indicator live-indicator-offline"} />
         <span>{polling && activeWork(timeline) ? "Polling live payment data" : "Polling stopped"}</span>
         <span>{lastUpdated ? `Last updated ${lastUpdated.toLocaleTimeString()}` : "Awaiting first update"}</span>
@@ -226,7 +243,6 @@ export function LivePaymentDetail({ id }: { id: string }) {
           </section>
         </>
       ) : null}
-      <Link className="back-link" href="/payments">← Back to payment explorer</Link>
     </div>
   );
 }

@@ -55,6 +55,25 @@ if (!Array.isArray(jobs.items)) {
 }
 console.log("PASS /api/backend/jobs");
 
+const jobsPage = await request("/api/backend/jobs?limit=1&offset=0");
+if (!Array.isArray(jobsPage.items) || !Number.isInteger(jobsPage.total)) {
+  throw new Error("Jobs pagination contract is invalid");
+}
+console.log("PASS /api/backend/jobs pagination");
+
+const reconciliationPage = await request("/api/backend/reconciliation?limit=1&offset=0");
+if (!Array.isArray(reconciliationPage.items) || !Number.isInteger(reconciliationPage.total)) {
+  throw new Error("Reconciliation pagination contract is invalid");
+}
+console.log("PASS /api/backend/reconciliation pagination");
+
+const health = await request("/api/backend/ready");
+if (!["ready", "unavailable"].includes(health.database) ||
+    !["ready", "stale", "unavailable"].includes(health.worker)) {
+  throw new Error("Readiness contract did not report database and worker health");
+}
+console.log("PASS /api/backend/ready");
+
 const demo = await request("/api/backend/simulation/demo/run", {
   method: "POST",
   body: "{}",

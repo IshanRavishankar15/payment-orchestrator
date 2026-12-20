@@ -215,8 +215,11 @@ def test_guided_demo_runs_persisted_scenarios(monkeypatch) -> None:
     assert len(body["steps"]) == 5
     assert [step["number"] for step in body["steps"]] == [1, 2, 3, 4, 5]
     assert body["steps"][0]["state"] == "SUCCEEDED"
+    assert body["steps"][0]["outcome"] == "SUCCEEDED"
     assert body["steps"][1]["state"] == "FAILED"
+    assert body["steps"][1]["outcome"] == "FAILED"
     assert body["steps"][2]["state"] == "SUCCEEDED"
+    assert body["steps"][2]["outcome"] == "SUCCEEDED"
     assert body["steps"][3]["state"] == "UNKNOWN"
     assert body["steps"][4]["payment_id"] == body["steps"][3]["payment_id"]
     assert body["steps"][4]["state"] == "UNKNOWN"

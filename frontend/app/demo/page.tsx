@@ -54,7 +54,7 @@ export default function DemoPage() {
               <div className="demo-step-content">
                 <div className="demo-step-heading"><div><h2>{step.title}</h2>{step.scenario ? <p>Scenario: {step.scenario}</p> : <p>Callback evidence</p>}</div>{step.state ? <StatePill state={step.state} /> : null}</div>
                 <p>{step.explanation}</p>
-                <div className="demo-step-footer"><strong>Observed: {step.outcome}</strong>{step.payment_id ? <Link className="button button-primary" href={`/payments/${step.payment_id}`}>View timeline</Link> : null}</div>
+                <div className="demo-step-footer"><strong>Observed: {step.outcome}</strong>{step.payment_id ? <Link className="button button-primary" href={`/payments/${step.payment_id}?from=demo`} target="_blank" rel="noopener noreferrer">View timeline</Link> : null}</div>
               </div>
             </li>
           ))}

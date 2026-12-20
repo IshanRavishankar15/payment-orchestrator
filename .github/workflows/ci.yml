@@ -69,6 +69,10 @@ jobs:
 
   compose:
     runs-on: ubuntu-latest
+    env:
+      SIMULATION_ADMIN_TOKEN: ci-only-simulation-admin
+      PROVIDER_A_CALLBACK_SECRET: ci-only-provider-a-secret
+      PROVIDER_B_CALLBACK_SECRET: ci-only-provider-b-secret
     steps:
       - uses: actions/checkout@v4
       - name: Validate Compose configuration

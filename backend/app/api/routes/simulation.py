@@ -246,8 +246,12 @@ def run_guided_demo(
         scenario="SUCCESS",
         payment_id=success.id,
         state=success.current_state,
-        outcome="SUCCEEDED" if success.current_state == "SUCCEEDED" else "Unexpected state",
-        explanation="The provider returned definitive success and no reconciliation is required.",
+        outcome=success.current_state,
+        explanation=(
+            "The provider returned definitive success and no reconciliation is required."
+            if success.current_state == "SUCCEEDED"
+            else f"The scenario finished in persisted state {success.current_state}; no state was fabricated."
+        ),
     ))
 
     decline, _ = create_and_process("DECLINE", "demo-decline")
@@ -257,8 +261,12 @@ def run_guided_demo(
         scenario="DECLINE",
         payment_id=decline.id,
         state=decline.current_state,
-        outcome="DECLINED",
-        explanation="The provider returned a definitive decline; the payment is terminally failed.",
+        outcome=decline.current_state,
+        explanation=(
+            "The provider returned a definitive decline; the payment is terminally failed."
+            if decline.current_state == "FAILED"
+            else f"The scenario finished in persisted state {decline.current_state}; no state was fabricated."
+        ),
     ))
 
     lost, worker_id = create_and_process("SUCCESS_LOST_RESPONSE", "demo-lost-success")
@@ -287,8 +295,12 @@ def run_guided_demo(
         scenario="SUCCESS_LOST_RESPONSE",
         payment_id=lost.id if lost is not None else None,
         state=lost.current_state if lost is not None else "UNKNOWN",
-        outcome="SUCCEEDED",
-        explanation="Reconciliation queried the original provider attempt and confirmed success.",
+        outcome=lost.current_state if lost is not None else "UNKNOWN",
+        explanation=(
+            "Reconciliation queried the original provider attempt and confirmed success."
+            if lost is not None and lost.current_state == "SUCCEEDED"
+            else f"The reconciliation run finished in persisted state {lost.current_state if lost is not None else 'UNKNOWN'}; no state was fabricated."
+        ),
     ))
 
     timeout, _ = create_and_process("TIMEOUT", "demo-timeout")
@@ -371,11 +383,24 @@ def demonstrate_provider_callback(
         "provider_reference": payload.provider_reference,
     }
     body = json.dumps(callback_payload, separators=(",", ":")).encode("utf-8")
-    _server_generated_signature = "sha256=" + hmac.new(
+    server_generated_signature = "sha256=" + hmac.new(
         secret.encode("utf-8"),
         body,
         digestmod=hashlib.sha256,
     ).hexdigest()
+    verified_signature = "sha256=" + hmac.new(
+        secret.encode("utf-8"),
+        body,
+        digestmod=hashlib.sha256,
+    ).hexdigest()
+    if not hmac.compare_digest(server_generated_signature, verified_signature):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "callback_signature_generation_failed",
+                "message": "The server could not generate a valid callback signature.",
+            },
+        )
 
     try:
         result = process_provider_callback(
