@@ -194,6 +194,13 @@ def test_major_unit_scenario_creation_and_provider_b_selection(monkeypatch) -> N
     assert job.scenario == "SUCCESS"
 
 
+def test_reconciliation_rejects_completed_filter(monkeypatch) -> None:
+    _configure_simulation(monkeypatch)
+    with TestClient(app) as client:
+        response = client.get("/reconciliation", params={"status": "COMPLETED"})
+    assert response.status_code == 422
+
+
 def test_guided_demo_runs_persisted_scenarios(monkeypatch) -> None:
     _configure_simulation(monkeypatch)
     with TestClient(app) as client:
@@ -211,4 +218,7 @@ def test_guided_demo_runs_persisted_scenarios(monkeypatch) -> None:
     assert body["steps"][1]["state"] == "FAILED"
     assert body["steps"][2]["state"] == "SUCCEEDED"
     assert body["steps"][3]["state"] == "UNKNOWN"
+    assert body["steps"][4]["payment_id"] == body["steps"][3]["payment_id"]
+    assert body["steps"][4]["state"] == "UNKNOWN"
     assert "duplicate" in body["steps"][4]["outcome"]
+    assert "contradictory" in body["steps"][4]["outcome"]

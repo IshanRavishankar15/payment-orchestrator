@@ -250,7 +250,7 @@ def get_job(job_id: uuid.UUID, session: Session = Depends(get_db)) -> DurableJob
 
 @router.get("/reconciliation", response_model=ReconciliationList)
 def reconciliation_list(
-    status: Literal["PENDING", "PROCESSING", "COMPLETED", "DEAD"] | None = None,
+    status: Literal["PENDING", "PROCESSING", "DEAD"] | None = None,
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     session: Session = Depends(get_db),

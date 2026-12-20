@@ -64,6 +64,14 @@ export default function CallbacksPage() {
 
   const eligible = timeline?.payment.state === "PROCESSING" || timeline?.payment.state === "UNKNOWN";
   const evidenceAttempt = timeline?.attempts[0];
+  const resultExplanation: Record<string, string> = {
+    applied_succeeded: "The callback matched provider evidence and confirmed success.",
+    applied_failed: "The callback matched provider evidence and confirmed failure.",
+    duplicate: "The provider event ID was already processed; no state change occurred.",
+    contradictory: "The callback conflicts with provider evidence and cannot change the payment.",
+    late_event_ignored: "The callback arrived after the payment became terminal.",
+    already_terminal: "The payment is already terminal and is protected from callback changes.",
+  };
 
   return (
     <div className="page-container">
@@ -88,8 +96,8 @@ export default function CallbacksPage() {
           <div className="panel-heading"><div><h2>Payment {timeline.payment.id.slice(0, 8)}</h2><p>{timeline.payment.merchant_id}</p></div><StatePill state={timeline.payment.state} /></div>
           {evidenceAttempt ? (
             <div className="callback-fields">
-              <label><span>Provider</span><select value={provider} onChange={(event) => setProvider(event.target.value)}><option value="provider_a">provider_a</option><option value="provider_b">provider_b</option></select></label>
-              <label><span>Provider reference</span><input value={providerReference} onChange={(event) => setProviderReference(event.target.value)} /></label>
+              <label><span>Provider</span><select value={provider} disabled><option value="provider_a">provider_a</option><option value="provider_b">provider_b</option></select></label>
+              <label><span>Provider reference</span><input value={providerReference} readOnly /></label>
               <label><span>Event ID</span><input value={eventId} onChange={(event) => setEventId(event.target.value)} /></label>
               <label><span>Event type</span><select value={eventType} onChange={(event) => setEventType(event.target.value)}><option value="PAYMENT_SUCCEEDED">PAYMENT_SUCCEEDED</option><option value="PAYMENT_DECLINED">PAYMENT_DECLINED</option></select></label>
             </div>
@@ -102,7 +110,7 @@ export default function CallbacksPage() {
           {!eligible ? <p className="notice-copy">This payment is not eligible: callbacks are only meaningful while processing or unknown, and terminal states are protected.</p> : null}
         </section>
       ) : null}
-      {result ? <div className="success-banner" role="status"><strong>Callback result: {result}</strong><span>The outcome and provider event evidence were persisted by the backend.</span></div> : null}
+      {result ? <div className="success-banner" role="status"><strong>Callback result: {result.replaceAll("_", " ")}</strong><span>{resultExplanation[result] ?? "The backend persisted the provider event result."}</span></div> : null}
       {error ? <div className="error-banner" role="alert"><strong>Callback operation failed</strong><span>{error}</span></div> : null}
     </div>
   );

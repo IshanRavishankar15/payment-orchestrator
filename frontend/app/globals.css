@@ -2389,3 +2389,233 @@ tbody tr:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Enterprise fintech identity */
+:root {
+  --canvas: #f4f6fa;
+  --ink: #182230;
+  --muted: #738091;
+  --line: #e3e7ef;
+  --surface: #ffffff;
+  --navy: #111827;
+  --indigo: #4f46e5;
+  --indigo-dark: #3730a3;
+  --indigo-soft: #eef2ff;
+  --emerald: #059669;
+  --emerald-soft: #ecfdf5;
+  --amber: #d97706;
+  --amber-soft: #fffbeb;
+  --burgundy: #9f1239;
+  --danger: #9f1239;
+  --warning: #b45309;
+  --teal: var(--indigo);
+  --teal-dark: var(--indigo-dark);
+  --teal-soft: var(--indigo-soft);
+}
+
+body {
+  background:
+    radial-gradient(circle at 92% 2%, rgb(79 70 229 / 4%), transparent 22rem),
+    var(--canvas);
+}
+
+.sidebar {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 3%), transparent 32%),
+    #111827;
+}
+
+.brand {
+  padding: 8px 8px 34px;
+}
+
+.brand strong {
+  color: #f8fafc;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.brand small {
+  margin-top: 6px;
+  color: #9ca3af;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.19em;
+}
+
+.brand-mark {
+  display: none;
+}
+
+.nav-link-active {
+  border-color: rgb(129 140 248 / 18%);
+  background: linear-gradient(90deg, rgb(99 102 241 / 24%), rgb(99 102 241 / 8%));
+  box-shadow: inset 3px 0 #818cf8;
+}
+
+.nav-link:hover {
+  border-color: rgb(129 140 248 / 12%);
+  background: rgb(129 140 248 / 7%);
+}
+
+.nav-icon {
+  color: #a5b4fc;
+  border-color: rgb(165 180 252 / 12%);
+}
+
+.nav-link-active .nav-icon {
+  background: rgb(99 102 241 / 14%);
+  border-color: rgb(165 180 252 / 28%);
+}
+
+.button-primary {
+  background: linear-gradient(135deg, #4f46e5, #4338ca);
+  box-shadow: 0 9px 20px rgb(79 70 229 / 18%);
+}
+
+.button-primary:hover {
+  background: linear-gradient(135deg, #4338ca, #3730a3);
+  box-shadow: 0 12px 24px rgb(79 70 229 / 22%);
+}
+
+.text-link,
+.payment-link,
+.eyebrow,
+.clear-link {
+  color: #4f46e5;
+}
+
+.eyebrow::before {
+  background: #6366f1;
+}
+
+.metric-success {
+  --metric-accent: #059669;
+}
+
+.metric-attention {
+  --metric-accent: #9f1239;
+}
+
+.metric-processing {
+  --metric-accent: #d97706;
+}
+
+.metric-success .metric-accent,
+.metric-attention .metric-accent,
+.metric-processing .metric-accent,
+.metric-card .metric-accent {
+  background: var(--metric-accent, #a5b4fc);
+}
+
+.metric-success strong {
+  color: #047857;
+}
+
+.metric-attention strong {
+  color: #9f1239;
+}
+
+.metric-processing strong {
+  color: #b45309;
+}
+
+.state-succeeded,
+.state-completed,
+.state-succeeded strong,
+.job-completed {
+  background: var(--emerald-soft);
+  color: #047857;
+}
+
+.state-processing,
+.state-unknown,
+.state-pending,
+.state-in_progress,
+.job-pending,
+.job-processing {
+  background: var(--amber-soft);
+  color: #b45309;
+}
+
+.state-failed,
+.state-dead,
+.state-declined,
+.state-not_accepted,
+.job-dead {
+  background: #fff1f2;
+  color: var(--burgundy);
+}
+
+.progress-track span,
+.provider-row .progress-track span {
+  background: linear-gradient(90deg, #6366f1, #818cf8);
+}
+
+.provider-row:last-child .provider-mark {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.provider-row:last-child .progress-track span {
+  background: linear-gradient(90deg, #059669, #34d399);
+}
+
+.state-bar-succeeded {
+  background: #10b981;
+}
+
+.state-bar-processing,
+.state-bar-created,
+.state-bar-unknown {
+  background: #d97706;
+}
+
+.state-bar-failed {
+  background: #be123c;
+}
+
+.filter-form input:focus,
+.filter-form select:focus,
+.form-grid input:focus,
+.form-grid select:focus,
+.callback-fields input:focus,
+.callback-fields select:focus {
+  border-color: #818cf8;
+  box-shadow: 0 0 0 4px rgb(79 70 229 / 8%);
+}
+
+.state-explanation-succeeded {
+  border-left-color: #059669;
+  background: linear-gradient(90deg, #ecfdf5, #fff);
+}
+
+.state-explanation-failed {
+  border-left-color: #9f1239;
+  background: linear-gradient(90deg, #fff1f2, #fff);
+}
+
+.state-explanation-unknown,
+.state-explanation-processing {
+  border-left-color: #d97706;
+  background: linear-gradient(90deg, #fffbeb, #fff);
+}
+
+.topbar-status-warning {
+  color: #9f1239;
+  border-color: #fecdd3;
+  background: #fff1f2;
+}
+
+.overview-refresh-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: -10px 0 12px;
+}
+
+.overview-refresh-status {
+  color: #8a96a5;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}

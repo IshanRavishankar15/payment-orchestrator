@@ -16,7 +16,7 @@ export default async function ReconciliationPage({
   searchParams: Promise<{ status?: string; offset?: string }>;
 }) {
   const params = await searchParams;
-  const status = ["PENDING","PROCESSING","COMPLETED","DEAD"].includes(params.status ?? "") ? params.status : undefined;
+  const status = ["PENDING","PROCESSING","DEAD"].includes(params.status ?? "") ? params.status : undefined;
   const offset = Number.isSafeInteger(Number(params.offset ?? 0)) ? Number(params.offset ?? 0) : 0;
   const query = new URLSearchParams({ limit: "50", offset: String(Math.max(0, offset)) });
   if (status) query.set("status", status);
@@ -24,6 +24,17 @@ export default async function ReconciliationPage({
   let error: string | null = null;
   try { data = await fetchApi(`/reconciliation?${query.toString()}`); }
   catch (caught) { error = caught instanceof ApiError ? caught.message : "Reconciliation records could not be loaded."; }
+
+  const filterQuery = (nextOffset: number) => {
+    const next = new URLSearchParams();
+    if (status) next.set("status", status);
+    if (nextOffset > 0) next.set("offset", String(nextOffset));
+    const serialized = next.toString();
+    return serialized ? `/reconciliation?${serialized}` : "/reconciliation";
+  };
+  const pageSize = data?.limit ?? 50;
+  const currentPage = data ? Math.floor(data.offset / pageSize) + 1 : 1;
+  const totalPages = data ? Math.ceil(data.total / pageSize) : 0;
 
   return (
     <div className="page-container">
@@ -35,7 +46,7 @@ export default async function ReconciliationPage({
       {error ? <div className="error-banner" role="alert"><strong>Could not load reconciliation</strong><span>{error}</span></div> : null}
       <section className="panel filter-panel">
         <form action="/reconciliation" method="get" className="filter-form">
-          <label><span>Job status</span><select name="status" defaultValue={status ?? ""}><option value="">All statuses</option>{["PENDING","PROCESSING","COMPLETED","DEAD"].map((value) => <option key={value}>{value}</option>)}</select></label>
+          <label><span>Job status</span><select name="status" defaultValue={status ?? ""}><option value="">All statuses</option>{["PENDING","PROCESSING","DEAD"].map((value) => <option key={value}>{value}</option>)}</select></label>
           <button className="button button-primary" type="submit">Apply</button>
           <Link className="clear-link" href="/reconciliation">Clear</Link>
         </form>
@@ -57,6 +68,21 @@ export default async function ReconciliationPage({
             ))}
           </tbody></table></div>
         ) : <div className="empty-state"><strong>No unresolved reconciliation work</strong><p>UNKNOWN payments with associated jobs will appear here.</p></div>}
+        {data ? (
+          <nav className="pagination" aria-label="Reconciliation pages">
+            <Link
+              className={offset === 0 ? "page-link disabled" : "page-link"}
+              aria-disabled={offset === 0}
+              href={filterQuery(Math.max(0, offset - pageSize))}
+            >Previous</Link>
+            <span>{totalPages ? `Page ${currentPage} of ${totalPages}` : "Page 1"}</span>
+            <Link
+              className={offset + pageSize >= data.total ? "page-link disabled" : "page-link"}
+              aria-disabled={offset + pageSize >= data.total}
+              href={filterQuery(offset + pageSize)}
+            >Next</Link>
+          </nav>
+        ) : null}
       </section>
     </div>
   );

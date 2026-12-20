@@ -193,9 +193,19 @@ def test_trusted_callback_demo_signs_server_side_and_deduplicates(monkeypatch) -
     }
 
     with TestClient(app) as client:
-        applied = client.post("/simulation/callbacks/demo", json=payload)
-        duplicate = client.post("/simulation/callbacks/demo", json=payload)
+        unauthorized = client.post("/simulation/callbacks/demo", json=payload)
+        applied = client.post(
+            "/simulation/callbacks/demo",
+            json=payload,
+            headers={"X-Simulation-Admin-Token": ADMIN_TOKEN},
+        )
+        duplicate = client.post(
+            "/simulation/callbacks/demo",
+            json=payload,
+            headers={"X-Simulation-Admin-Token": ADMIN_TOKEN},
+        )
 
+    assert unauthorized.status_code == 401
     assert applied.status_code == 200
     assert applied.json()["status"] == "applied_succeeded"
     assert duplicate.status_code == 200

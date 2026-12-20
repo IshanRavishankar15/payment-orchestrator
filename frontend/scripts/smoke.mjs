@@ -65,7 +65,11 @@ if (!Array.isArray(demo.steps) || demo.steps.length !== 5) {
 if (demo.steps[0]?.state !== "SUCCEEDED" ||
     demo.steps[1]?.state !== "FAILED" ||
     demo.steps[2]?.state !== "SUCCEEDED" ||
-    demo.steps[3]?.state !== "UNKNOWN") {
+    demo.steps[3]?.state !== "UNKNOWN" ||
+    demo.steps[4]?.state !== "UNKNOWN" ||
+    demo.steps[4]?.payment_id !== demo.steps[3]?.payment_id ||
+    !String(demo.steps[4]?.outcome).includes("duplicate") ||
+    !String(demo.steps[4]?.outcome).includes("contradictory")) {
   throw new Error("Guided demo returned unexpected persisted states");
 }
 console.log("PASS /api/backend/simulation/demo/run");

@@ -33,6 +33,19 @@ export default async function JobsPage({
     error = caught instanceof ApiError ? caught.message : "Durable jobs could not be loaded.";
   }
 
+  const filterQuery = (nextOffset: number) => {
+    const next = new URLSearchParams();
+    if (status) next.set("status", status);
+    if (jobType) next.set("job_type", jobType);
+    if (providerName) next.set("provider_name", providerName);
+    if (nextOffset > 0) next.set("offset", String(nextOffset));
+    const serialized = next.toString();
+    return serialized ? `/jobs?${serialized}` : "/jobs";
+  };
+  const pageSize = data?.limit ?? 50;
+  const currentPage = data ? Math.floor(data.offset / pageSize) + 1 : 1;
+  const totalPages = data ? Math.ceil(data.total / pageSize) : 0;
+
   return (
     <div className="page-container">
       <PageHeading eyebrow="DURABLE WORK" title="Durable jobs" subtitle="Inspect persisted work, retries, leases, availability, and safe errors." />
@@ -72,6 +85,21 @@ export default async function JobsPage({
             ))}
           </tbody></table></div>
         ) : <div className="empty-state"><strong>No matching durable jobs</strong><p>Create or reconcile a synthetic payment to produce work.</p></div>}
+        {data ? (
+          <nav className="pagination" aria-label="Durable job pages">
+            <Link
+              className={offset === 0 ? "page-link disabled" : "page-link"}
+              aria-disabled={offset === 0}
+              href={filterQuery(Math.max(0, offset - pageSize))}
+            >Previous</Link>
+            <span>{totalPages ? `Page ${currentPage} of ${totalPages}` : "Page 1"}</span>
+            <Link
+              className={offset + pageSize >= data.total ? "page-link disabled" : "page-link"}
+              aria-disabled={offset + pageSize >= data.total}
+              href={filterQuery(offset + pageSize)}
+            >Next</Link>
+          </nav>
+        ) : null}
       </section>
     </div>
   );

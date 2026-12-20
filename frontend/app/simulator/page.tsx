@@ -19,6 +19,20 @@ function suggestedKey() {
   return `scenario-${Array.from(bytes, (value) => value.toString(16).padStart(8, "0")).join("")}`;
 }
 
+function minorPreview(amount: string, currency: string) {
+  const precision: Record<string, number> = {
+    USD: 2, EUR: 2, GBP: 2, INR: 2, JPY: 0, KWD: 3,
+  };
+  const digits = precision[currency] ?? 2;
+  const match = amount.trim().match(/^(\d+)(?:\.(\d*))?$/);
+  if (!match) return "Enter a valid major-unit amount";
+  const fraction = (match[2] ?? "").replace(/0+$/, "");
+  if (fraction.length > digits) return `${currency} allows ${digits} decimal place${digits === 1 ? "" : "s"} maximum`;
+  const padded = fraction.padEnd(digits, "0");
+  const minor = (BigInt(match[1]) * (BigInt(10) ** BigInt(digits)) + (padded ? BigInt(padded) : BigInt(0))).toString();
+  return `${minor} minor units`;
+}
+
 export default function SimulatorPage() {
   const [merchantId, setMerchantId] = useState("scenario-merchant");
   const [amount, setAmount] = useState("25.00");
@@ -74,7 +88,7 @@ export default function SimulatorPage() {
           <div className="panel-heading"><div><h2>Scenario request</h2><p>Provider selection is explicit</p></div></div>
           <div className="form-grid">
             <label><span>Merchant ID</span><input value={merchantId} onChange={(event) => setMerchantId(event.target.value)} required /></label>
-            <label><span>Amount</span><input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" required /></label>
+            <label><span>Amount</span><input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" pattern={currency === "JPY" ? "^\\d+$" : currency === "KWD" ? "^\\d+(\\.\\d{1,3})?$" : "^\\d+(\\.\\d{1,2})?$"} required /><small>{minorPreview(amount, currency)}</small></label>
             <label><span>Currency</span><select value={currency} onChange={(event) => { setCurrency(event.target.value); if (event.target.value === "JPY") setAmount((current) => current.split(".")[0] || "25"); }}>{["USD","EUR","GBP","INR","JPY","KWD"].map((value) => <option key={value}>{value}</option>)}</select></label>
             <label><span>Provider</span><select value={provider} onChange={(event) => setProvider(event.target.value)}><option value="provider_a">provider_a</option><option value="provider_b">provider_b</option></select></label>
             <label><span>Scenario</span><select value={scenario} onChange={(event) => setScenario(event.target.value)}>{scenarios.map((item) => <option value={item.value} key={item.value}>{item.name}</option>)}</select></label>

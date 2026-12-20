@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LiveHealthStatus } from "./live-health-status";
 
 const navigation = [
   { href: "/", label: "Overview", short: "01" },
@@ -26,7 +27,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <aside className="sidebar">
         <Link className="brand" href="/" aria-label="Payment Orchestrator operations">
-          <span className="brand-mark" aria-hidden="true">P</span>
           <span>
             <strong>Payment Orchestrator</strong>
             <small>OPERATIONS CONSOLE</small>
@@ -65,10 +65,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <section className="main-content" id="main-content" tabIndex={-1}>
         <header className="topbar">
           <div className="breadcrumb"><span className="breadcrumb-root">Workspace</span><span>/</span>{current}</div>
-          <div className="topbar-status">
-            <span className="live-indicator" />
-            Live backend data
-          </div>
+          <LiveHealthStatus />
         </header>
         {children}
       </section>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PageHeading, StatePill, formatAmount, formatDate } from "./components/ui";
 import { ApiError, fetchApi, type OperationsSummary } from "./lib/api";
+import { OverviewLiveRefresh } from "./components/overview-live-refresh";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,8 @@ export default async function OverviewPage() {
           </div>
         }
       />
+
+      <div className="overview-refresh-row"><OverviewLiveRefresh /></div>
 
       {result.error ? (
         <div className="error-banner" role="alert">

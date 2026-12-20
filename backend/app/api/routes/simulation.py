@@ -303,11 +303,11 @@ def run_guided_demo(
     ))
 
     callback_outcomes: list[str] = []
-    if lost is not None:
+    if timeout is not None:
         with SessionLocal() as result_session:
             attempt = result_session.execute(
                 select(PaymentAttempt)
-                .where(PaymentAttempt.payment_id == lost.id)
+                .where(PaymentAttempt.payment_id == timeout.id)
                 .order_by(PaymentAttempt.attempt_number)
                 .limit(1)
             ).scalar_one_or_none()
@@ -326,14 +326,17 @@ def run_guided_demo(
             }
             callback_outcomes.append(process_provider_callback(SessionLocal, "provider_a", contradictory).lower())
 
+    with SessionLocal() as result_session:
+        timeout = result_session.get(type(timeout), timeout.id) if timeout is not None else None
+
     steps.append(GuidedDemoStep(
         number=5,
         title="Duplicate and contradictory callback evidence",
         scenario=None,
-        payment_id=lost.id if lost is not None else None,
-        state="SUCCEEDED",
+        payment_id=timeout.id if timeout is not None else None,
+        state=timeout.current_state if timeout is not None else "UNKNOWN",
         outcome=", ".join(callback_outcomes) if callback_outcomes else "No eligible callback reference",
-        explanation="The same event is deduplicated, while contradictory decline evidence cannot override confirmed success.",
+        explanation="Duplicate callbacks are deduplicated and conflicting evidence cannot change the unresolved UNKNOWN payment.",
     ))
 
     return GuidedDemoRead(steps=steps)
@@ -342,7 +345,11 @@ def run_guided_demo(
 @router.post("/callbacks/demo")
 def demonstrate_provider_callback(
     payload: ProviderCallbackDemo,
+    admin_token: str | None = Header(
+        default=None, alias="X-Simulation-Admin-Token"
+    ),
 ) -> dict[str, str]:
+    _require_admin_token(admin_token)
     provider_name = payload.provider_name
     settings = get_settings()
     secret = {
